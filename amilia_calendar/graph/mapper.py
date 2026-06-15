@@ -46,7 +46,9 @@ def _body(reservation: Reservation, composite_key: str) -> str:
 def _location_display(reservation: Reservation) -> str | None:
     if not reservation.Location:
         return None
-    parts = [p for p in (reservation.Location.Name, reservation.Location.Address) if p]
+    addr = reservation.Location.Address
+    addr_str = addr.Address1 if addr and addr.Address1 else None
+    parts = [p for p in (reservation.Location.Name, addr_str) if p]
     return ", ".join(parts) if parts else None
 
 
