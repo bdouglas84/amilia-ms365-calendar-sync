@@ -63,24 +63,27 @@ A Python CLI tool that syncs Amilia facility reservation data into the shared `r
 
 **Symptom:** Token acquired successfully, but every `POST /users/rentals@hurricanewv.gov/calendar/events` returns 403.
 
-**Already verified:**
-- `Test-ApplicationAccessPolicy` returns `Granted` ✅
-- `rentals@hurricanewv.gov` is a member of `amilia-sync-scope` group ✅
-- `Calendars.ReadWrite` application permission added and admin consent granted ✅
+**Root cause identified (session 3):** `ApplicationAccessPolicy` enforcement cache was stale. The policy was removed and re-created end of day 2026-06-15. Need to wait 30–60 minutes for propagation before testing.
 
-**Most likely cause:** Admin consent for `Calendars.ReadWrite` may not have fully propagated (can take 15–30 min), OR consent was granted on the wrong permission type (ensure it's **Application** not Delegated).
+**Full diagnostic trail:**
+- `Calendars.ReadWrite` confirmed **Application** type (not Delegated) with admin consent ✅
+- `Test-ApplicationAccessPolicy` returns `AccessCheckResult: Granted` ✅
+- `rentals@hurricanewv.gov` confirmed member of `amilia-sync-scope` group ✅
+- Live app token test returned: `"Blocked by tenant configured AppOnly AccessPolicy settings"` — confirmed cache staleness, not a permission config issue
+- Old policy removed via: `Get-ApplicationAccessPolicy | Where-Object {$_.AppId -eq "ec04f5ee-..."} | Remove-ApplicationAccessPolicy`
+- New policy re-created: `New-ApplicationAccessPolicy -AppId "ec04f5ee-3109-42cd-aa7d-fdf51c8c2eac" -PolicyScopeGroupId "amilia-sync-scope@cityofhurricane.onmicrosoft.com" -AccessRight RestrictAccess -Description "Amilia sync — rentals calendar only"`
 
-**Things to try in next session:**
-1. Wait 30 minutes and retry — propagation delay is common
-2. In Entra → App registrations → Amilia Calendar Sync → API permissions:
-   - Confirm `Calendars.ReadWrite` shows type **Application** (not Delegated)
-   - Click **Grant admin consent** again to be sure
-3. If still 403, check if `rentals@` is a shared mailbox — try the shared mailbox endpoint variant:
-   - Current URL: `/v1.0/users/rentals@hurricanewv.gov/calendar/events`
-   - This should work for shared mailboxes with app permissions, but verify
-4. Run a quick Graph Explorer test: `GET https://graph.microsoft.com/v1.0/users/rentals@hurricanewv.gov/calendar` — if that returns 403 too, it's definitely a permissions/consent issue
+**First thing to do in next session — test the app token:**
+```bash
+ssh -i ~/.ssh/id_ed25519_coh amilia@10.24.28.13
+cd /opt/amilia-sync
+.venv/bin/python /tmp/test_graph.py
+```
+`/tmp/test_graph.py` is already on the VM from session 3. If it returns `Calendar status: 200` the blocker is resolved.
 
-**To retry backfill after fixing:**
+**If still 403:** Policy may need more time — wait another hour and retry. If still blocked after 2 hours, open a Microsoft support case; the policy/consent state looks correct.
+
+**To run backfill after resolving:**
 ```bash
 ssh -i ~/.ssh/id_ed25519_coh amilia@10.24.28.13
 cd /opt/amilia-sync
