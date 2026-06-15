@@ -90,7 +90,7 @@ def fetch_reservations(
 
         logger.debug("Page %d: %d items (total so far: %d / %d)", page_num, len(page.Items), total_yielded, page.Paging.TotalCount)
 
-        if page.Paging.Next is None:
+        if not page.Paging.Next:
             break
 
         next_url = page.Paging.Next

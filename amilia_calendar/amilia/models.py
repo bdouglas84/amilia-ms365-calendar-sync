@@ -16,10 +16,22 @@ from pydantic import BaseModel, Field
 # PascalCase field names on Reservation (e.g. field "Location" vs class "Location").
 
 
+class AddressInfo(BaseModel):
+    Address1: Optional[str] = None
+    City: Optional[str] = None
+    StateProvince: Optional[str] = None
+    ZipPostalCode: Optional[str] = None
+    Country: Optional[str] = None
+    Latitude: Optional[float] = None
+    Longitude: Optional[float] = None
+
+    model_config = {"extra": "allow"}
+
+
 class LocationInfo(BaseModel):
     Id: Optional[int] = None
     Name: Optional[str] = None
-    Address: Optional[str] = None
+    Address: Optional[AddressInfo] = None
 
 
 class BookingTypeInfo(BaseModel):
@@ -63,7 +75,7 @@ class ActivityDetail(BaseModel):
 class Reservation(BaseModel):
     """A single time-slot booking from the Amilia reservations endpoint."""
 
-    ReservationId: Optional[int] = None
+    ReservationId: Optional[str] = None
     Title: Optional[str] = None
     Type: str  # RentalContract | FacilityBooking | AdminBooking | ClientReservation | Activity
     Start: str  # ISO 8601 — verify offset vs UTC vs naive against real data

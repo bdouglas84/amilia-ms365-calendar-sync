@@ -14,7 +14,7 @@ def _make_reservation(**overrides) -> Reservation:
         "Title": "Test Reservation",
         "AllDay": False,
         "IsCancelled": False,
-        "Location": {"Id": 1, "Name": "Pavilion", "Address": "123 Main St"},
+        "Location": {"Id": 1, "Name": "Pavilion", "Address": None},
         "BookingType": {"Id": 10, "Name": "Pavilion Rental"},
         "Contract": {"Id": 100, "ContractNumber": "RC-001"},
     }
