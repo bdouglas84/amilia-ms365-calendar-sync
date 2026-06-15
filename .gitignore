@@ -1,0 +1,11 @@
+.env
+.amilia_token.json
+data/
+logs/*.log
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.claude/
