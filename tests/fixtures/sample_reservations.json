@@ -32,18 +32,18 @@
     "Activity": null
   },
   {
-    "ReservationId": null,
-    "Title": null,
+    "ReservationId": "FB-402",
+    "Title": "Facility Booking",
     "Type": "FacilityBooking",
     "Start": "2026-08-01T14:00:00-04:00",
     "End": "2026-08-01T17:00:00-04:00",
     "AllDay": false,
     "IsCancelled": false,
     "Location": {"Id": 3, "Name": "Soccer Field A", "Address": null},
-    "BookingType": {"Id": 30, "Name": "Field Rental", "Color": "#33FF57"},
+    "BookingType": null,
     "Contract": null,
     "Client": {"Id": 100, "FirstName": "Bob", "LastName": "Jones", "Email": null},
-    "AdminBooking": {"Id": 402},
+    "AdminBooking": null,
     "ClientReservation": null,
     "Activity": null
   },

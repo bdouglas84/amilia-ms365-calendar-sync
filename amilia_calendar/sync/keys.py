@@ -69,11 +69,11 @@ def _source_id_for(reservation: Reservation) -> str:
         return "noadminbookingid"
 
     if rtype == "FacilityBooking":
-        # TODO: verify — FacilityBooking may use AdminBooking sub-object or its own.
-        # Check real API response: does a FacilityBooking item have AdminBooking populated?
-        if reservation.AdminBooking and reservation.AdminBooking.Id is not None:
-            return str(reservation.AdminBooking.Id)
-        logger.warning("FacilityBooking has no AdminBooking.Id: %r", reservation.model_dump())
+        # Real API data shows AdminBooking is always null for FacilityBooking.
+        # Use the top-level ReservationId (e.g. "FB-2478148") which is always present and unique.
+        if reservation.ReservationId is not None:
+            return str(reservation.ReservationId)
+        logger.warning("FacilityBooking has no ReservationId: %r", reservation.model_dump())
         return "nofacilitybookingid"
 
     if rtype == "ClientReservation":

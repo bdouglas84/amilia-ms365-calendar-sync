@@ -45,7 +45,7 @@ def test_key_admin_booking(admin_booking):
 
 def test_key_facility_booking(facility_booking):
     key = derive_composite_key(facility_booking)
-    assert key == "FacilityBooking-402-2026-08-01T18:00:00Z"
+    assert key == "FacilityBooking-FB-402-2026-08-01T18:00:00Z"
 
 
 def test_key_activity(activity):
