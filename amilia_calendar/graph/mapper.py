@@ -115,17 +115,23 @@ def reservation_to_event(
     Timestamps are always sent as UTC to Graph. Graph displays them in the
     mailbox calendar's configured timezone (set on the Exchange mailbox).
     """
+    category = _category(reservation)
+    # Shelter rentals are displayed as all-day events regardless of their
+    # actual time slot — a 7–10am shelter booking occupies the full day on
+    # the calendar so staff see which day is blocked without reading the time.
+    is_all_day = reservation.AllDay or category == _CAT_SHELTER
+
     event: dict = {
         "subject": _subject(reservation, registration),
         "body": {
             "contentType": "html",
             "content": _body(reservation, composite_key, registration),
         },
-        "isAllDay": reservation.AllDay,
-        "categories": [_category(reservation)],
+        "isAllDay": is_all_day,
+        "categories": [category],
     }
 
-    if reservation.AllDay:
+    if is_all_day:
         # Graph requires midnight in a named timezone for all-day events — UTC offsets
         # are rejected. Extract the local date from Amilia's offset-aware timestamps.
         # Amilia sends end as 23:59:59 of the last day; add 1 second for exclusive end.

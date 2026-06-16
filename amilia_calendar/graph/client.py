@@ -69,23 +69,33 @@ def delete_event(token: str, mailbox: str, event_id: str) -> None:
     logger.debug("Deleted Graph event %s", event_id)
 
 
-# Outlook master category definitions — preset numbers map to fixed Outlook colors.
-# preset0=Red, preset4=Teal (closest to Cyan), preset6=Blue, preset20=DarkBlue
+# Outlook master category definitions — preset numbers from Graph API enum:
+# preset0=Red, preset5=Teal, preset7=Blue, preset22=DarkBlue
 _MASTER_CATEGORIES = [
     {"displayName": "Field Rental",   "color": "preset0"},   # Red
-    {"displayName": "Shelter Rental", "color": "preset4"},   # Teal (closest to Cyan)
-    {"displayName": "Private Party",  "color": "preset6"},   # Blue
-    {"displayName": "Complex Rental", "color": "preset20"},  # DarkBlue
+    {"displayName": "Shelter Rental", "color": "preset5"},   # Teal
+    {"displayName": "Private Party",  "color": "preset7"},   # Blue
+    {"displayName": "Complex Rental", "color": "preset22"},  # DarkBlue
 ]
 
 
 def ensure_categories(token: str, mailbox: str) -> None:
-    """Create Outlook master categories for rental types if they don't already exist."""
+    """Create or correct Outlook master categories for rental types.
+
+    Creates missing categories and patches any existing ones whose color
+    doesn't match — handles the case where categories were created with
+    wrong preset numbers in a prior run.
+    """
     url = f"{_GRAPH_BASE}/users/{mailbox}/outlook/masterCategories"
     result = _request_with_retry("GET", url, token)
-    existing = {c["displayName"] for c in (result.get("value") or [])}
+    existing = {c["displayName"]: c for c in (result.get("value") or [])}
 
     for cat in _MASTER_CATEGORIES:
-        if cat["displayName"] not in existing:
+        name = cat["displayName"]
+        if name not in existing:
             _request_with_retry("POST", url, token, json=cat)
-            logger.info("Created Outlook category: %s", cat["displayName"])
+            logger.info("Created Outlook category: %s (%s)", name, cat["color"])
+        elif existing[name].get("color") != cat["color"]:
+            cat_id = existing[name]["id"]
+            _request_with_retry("PATCH", f"{url}/{cat_id}", token, json={"color": cat["color"]})
+            logger.info("Fixed Outlook category color: %s → %s", name, cat["color"])
