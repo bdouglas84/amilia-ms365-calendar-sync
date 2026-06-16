@@ -1,9 +1,16 @@
 """Map an Amilia Reservation to a Microsoft Graph calendar event dict."""
 
+from datetime import timedelta
 from typing import Optional
+
+from dateutil.parser import parse as parse_dt
 
 from amilia_calendar.amilia.models import Registration, Reservation
 from amilia_calendar.sync.keys import normalize_to_utc
+
+# Graph requires Windows timezone names for all-day events.
+# This app is specific to Hurricane, WV (Eastern Time).
+_WINDOWS_TZ = "Eastern Standard Time"
 
 # Category names must match the master categories created by ensure_categories().
 _CAT_FIELD = "Field Rental"
@@ -108,26 +115,31 @@ def reservation_to_event(
     Timestamps are always sent as UTC to Graph. Graph displays them in the
     mailbox calendar's configured timezone (set on the Exchange mailbox).
     """
-    start_utc = normalize_to_utc(reservation.Start, fallback_tz)
-    end_utc = normalize_to_utc(reservation.End, fallback_tz)
-
     event: dict = {
         "subject": _subject(reservation, registration),
         "body": {
             "contentType": "html",
             "content": _body(reservation, composite_key, registration),
         },
-        "start": {
-            "dateTime": start_utc.strftime("%Y-%m-%dT%H:%M:%S"),
-            "timeZone": "UTC",
-        },
-        "end": {
-            "dateTime": end_utc.strftime("%Y-%m-%dT%H:%M:%S"),
-            "timeZone": "UTC",
-        },
         "isAllDay": reservation.AllDay,
         "categories": [_category(reservation)],
     }
+
+    if reservation.AllDay:
+        # Graph requires midnight in a named timezone for all-day events — UTC offsets
+        # are rejected. Extract the local date from Amilia's offset-aware timestamps.
+        # Amilia sends end as 23:59:59 of the last day; add 1 second for exclusive end.
+        start_local = parse_dt(reservation.Start)
+        end_local = parse_dt(reservation.End)
+        start_date = start_local.date()
+        end_date = (end_local + timedelta(seconds=1)).date()
+        event["start"] = {"dateTime": f"{start_date}T00:00:00", "timeZone": _WINDOWS_TZ}
+        event["end"] = {"dateTime": f"{end_date}T00:00:00", "timeZone": _WINDOWS_TZ}
+    else:
+        start_utc = normalize_to_utc(reservation.Start, fallback_tz)
+        end_utc = normalize_to_utc(reservation.End, fallback_tz)
+        event["start"] = {"dateTime": start_utc.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": "UTC"}
+        event["end"] = {"dateTime": end_utc.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": "UTC"}
 
     location = _location_display(reservation)
     if location:
