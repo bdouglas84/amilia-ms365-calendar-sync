@@ -3,11 +3,11 @@
 import logging
 import time
 from collections.abc import Iterator
-from datetime import date
+from datetime import date, timedelta
 
 import requests
 
-from amilia_calendar.amilia.models import Reservation, ReservationsPage
+from amilia_calendar.amilia.models import Registration, Reservation, RegistrationsPage, ReservationsPage
 from amilia_calendar.config import Settings
 
 logger = logging.getLogger(__name__)
@@ -102,3 +102,53 @@ def fetch_reservations(
         from_date,
         to_date,
     )
+
+
+def fetch_booked_dropin_occurrence_ids(
+    settings: Settings,
+    lookback_days: int = 365,
+    per_page: int = 100,
+) -> set[int]:
+    """Return OccurrenceIds that have at least one active drop-in registration.
+
+    The registrations endpoint filters by registration creation date, not event date,
+    so we look back `lookback_days` to catch bookings made well in advance.
+    """
+    headers = _get_headers(settings)
+    url = f"{BASE_URL}/org/{settings.amilia_org_id}/registrations"
+    today = date.today()
+    params: dict = {
+        "from": (today - timedelta(days=lookback_days)).isoformat(),
+        "to": today.isoformat(),
+        "perPage": per_page,
+    }
+
+    booked: set[int] = set()
+    page_num = 1
+
+    while True:
+        logger.debug("Fetching registrations page %d", page_num)
+
+        if page_num == 1:
+            data = _get_with_retry(url, headers, params)
+        else:
+            data = _get_with_retry(next_url, headers)  # type: ignore[possibly-undefined]
+
+        page = RegistrationsPage.model_validate(data)
+
+        for reg in page.Items:
+            if (
+                not reg.IsCancelled
+                and reg.RegistrationType == "DropIn"
+                and reg.DropIn is not None
+            ):
+                booked.add(reg.DropIn.OccurrenceId)
+
+        if not page.Paging.Next:
+            break
+
+        next_url = page.Paging.Next
+        page_num += 1
+
+    logger.info("Fetched %d booked drop-in occurrence IDs (lookback %d days)", len(booked), lookback_days)
+    return booked

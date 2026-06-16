@@ -4,7 +4,7 @@ import logging
 from datetime import date, timedelta
 from dateutil.relativedelta import relativedelta
 
-from amilia_calendar.amilia.client import fetch_reservations
+from amilia_calendar.amilia.client import fetch_booked_dropin_occurrence_ids, fetch_reservations
 from amilia_calendar.config import Settings
 from amilia_calendar.graph import auth as graph_auth
 from amilia_calendar.graph import client as graph_client
@@ -17,10 +17,22 @@ from amilia_calendar.sync.keys import derive_composite_key
 logger = logging.getLogger(__name__)
 
 
-def _build_amilia_snapshot(settings, from_date, to_date):
-    """Fetch all Amilia reservations and return (reservation, key, hash) tuples."""
+def _build_amilia_snapshot(settings, from_date, to_date, booked_occurrence_ids: set[int]):
+    """Fetch all Amilia reservations and return (reservation, key, hash) tuples.
+
+    Activity-type reservations (drop-in slots) are only included when their
+    OccurrenceId appears in `booked_occurrence_ids`, filtering out empty slots.
+    """
     items = []
     for res in fetch_reservations(settings, from_date, to_date, show_cancelled=True):
+        if res.Type == "Activity" and res.ReservationId and res.ReservationId.startswith("AC-"):
+            try:
+                occ_id = int(res.ReservationId[3:])
+            except ValueError:
+                occ_id = None
+            if occ_id not in booked_occurrence_ids:
+                logger.debug("Skipping unbooked Activity slot: %s", res.ReservationId)
+                continue
         key = derive_composite_key(res, settings.event_timezone)
         c_hash = content_hash(res)
         items.append((res, key, c_hash))
@@ -70,7 +82,8 @@ def run_sync(
 
     try:
         # 1. Fetch Amilia snapshot
-        amilia_items = _build_amilia_snapshot(settings, from_date, to_date)
+        booked_occurrence_ids = fetch_booked_dropin_occurrence_ids(settings)
+        amilia_items = _build_amilia_snapshot(settings, from_date, to_date, booked_occurrence_ids)
         logger.info("Fetched %d items from Amilia", len(amilia_items))
 
         # 2. Load DB state for all keys seen in this window

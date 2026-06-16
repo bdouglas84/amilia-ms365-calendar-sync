@@ -72,6 +72,11 @@ class ActivityDetail(BaseModel):
     Name: Optional[str] = None
 
 
+class DropInDetail(BaseModel):
+    OccurrenceId: int
+    OccurrenceDate: Optional[str] = None
+
+
 class Reservation(BaseModel):
     """A single time-slot booking from the Amilia reservations endpoint."""
 
@@ -101,4 +106,19 @@ class PagingInfo(BaseModel):
 
 class ReservationsPage(BaseModel):
     Items: list[Reservation] = Field(default_factory=list)
+    Paging: PagingInfo = Field(default_factory=PagingInfo)
+
+
+class Registration(BaseModel):
+    RegistrationId: Optional[str] = None
+    Activity: Optional[ActivityDetail] = None
+    DropIn: Optional[DropInDetail] = None
+    IsCancelled: bool = False
+    RegistrationType: Optional[str] = None
+
+    model_config = {"extra": "allow"}
+
+
+class RegistrationsPage(BaseModel):
+    Items: list[Registration] = Field(default_factory=list)
     Paging: PagingInfo = Field(default_factory=PagingInfo)
