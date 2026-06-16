@@ -130,6 +130,7 @@ def reservation_to_event(
             "content": _body(reservation, composite_key, registration),
         },
         "isAllDay": is_all_day,
+        "showAs": "free",
         "categories": [category],
     }
 
