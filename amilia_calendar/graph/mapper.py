@@ -27,10 +27,12 @@ def _category(reservation: Reservation) -> str:
     if reservation.Type == "Activity":
         return _CAT_PARTY
     loc_name = (reservation.Location.Name or "") if reservation.Location else ""
-    if "Field" in loc_name:
-        return _CAT_FIELD
+    # Check Shelter before Field — some shelter locations include "Field" in the
+    # full name (e.g. "Shelter 3 - Upper Baseball Fields") and would false-match.
     if "Shelter" in loc_name:
         return _CAT_SHELTER
+    if "Field" in loc_name:
+        return _CAT_FIELD
     return _CAT_COMPLEX
 
 
