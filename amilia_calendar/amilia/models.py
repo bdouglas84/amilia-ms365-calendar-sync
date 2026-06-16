@@ -77,6 +77,30 @@ class DropInDetail(BaseModel):
     OccurrenceDate: Optional[str] = None
 
 
+class PersonInfo(BaseModel):
+    """Participant details returned by the registrations endpoint."""
+    Id: Optional[int] = None
+    FirstName: Optional[str] = None
+    LastName: Optional[str] = None
+    FullName: Optional[str] = None
+    Email: Optional[str] = None
+    Telephone: Optional[str] = None
+    TelephoneMobile: Optional[str] = None
+
+    model_config = {"extra": "allow"}
+
+    @property
+    def display_name(self) -> str:
+        if self.FullName:
+            return self.FullName
+        parts = [p for p in (self.FirstName, self.LastName) if p]
+        return " ".join(parts) if parts else ""
+
+    @property
+    def best_phone(self) -> str | None:
+        return self.TelephoneMobile or self.Telephone or None
+
+
 class Reservation(BaseModel):
     """A single time-slot booking from the Amilia reservations endpoint."""
 
@@ -115,6 +139,7 @@ class Registration(BaseModel):
     DropIn: Optional[DropInDetail] = None
     IsCancelled: bool = False
     RegistrationType: Optional[str] = None
+    Person: Optional[PersonInfo] = None
 
     model_config = {"extra": "allow"}
 

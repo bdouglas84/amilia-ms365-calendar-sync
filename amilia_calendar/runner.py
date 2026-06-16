@@ -3,8 +3,10 @@
 import logging
 from datetime import date, timedelta
 from dateutil.relativedelta import relativedelta
+from typing import Optional
 
-from amilia_calendar.amilia.client import fetch_booked_dropin_occurrence_ids, fetch_reservations
+from amilia_calendar.amilia.client import fetch_dropin_registrations, fetch_reservations
+from amilia_calendar.amilia.models import Registration
 from amilia_calendar.config import Settings
 from amilia_calendar.graph import auth as graph_auth
 from amilia_calendar.graph import client as graph_client
@@ -17,11 +19,24 @@ from amilia_calendar.sync.keys import derive_composite_key
 logger = logging.getLogger(__name__)
 
 
-def _build_amilia_snapshot(settings, from_date, to_date, booked_occurrence_ids: set[int]):
+def _get_registration(reservation, dropin_registrations: dict) -> Optional[Registration]:
+    """Return the drop-in Registration for an Activity reservation, or None."""
+    if reservation.Type != "Activity" or not reservation.ReservationId:
+        return None
+    if not reservation.ReservationId.startswith("AC-"):
+        return None
+    try:
+        occ_id = int(reservation.ReservationId[3:])
+        return dropin_registrations.get(occ_id)
+    except ValueError:
+        return None
+
+
+def _build_amilia_snapshot(settings, from_date, to_date, dropin_registrations: dict):
     """Fetch all Amilia reservations and return (reservation, key, hash) tuples.
 
     Activity-type reservations (drop-in slots) are only included when their
-    OccurrenceId appears in `booked_occurrence_ids`, filtering out empty slots.
+    OccurrenceId appears in `dropin_registrations`, filtering out empty slots.
     """
     items = []
     for res in fetch_reservations(settings, from_date, to_date, show_cancelled=True):
@@ -30,7 +45,7 @@ def _build_amilia_snapshot(settings, from_date, to_date, booked_occurrence_ids: 
                 occ_id = int(res.ReservationId[3:])
             except ValueError:
                 occ_id = None
-            if occ_id not in booked_occurrence_ids:
+            if occ_id not in dropin_registrations:
                 logger.debug("Skipping unbooked Activity slot: %s", res.ReservationId)
                 continue
         key = derive_composite_key(res, settings.event_timezone)
@@ -81,9 +96,9 @@ def run_sync(
         )
 
     try:
-        # 1. Fetch Amilia snapshot
-        booked_occurrence_ids = fetch_booked_dropin_occurrence_ids(settings)
-        amilia_items = _build_amilia_snapshot(settings, from_date, to_date, booked_occurrence_ids)
+        # 1. Fetch Amilia snapshot (drop-in registrations drive Activity filtering)
+        dropin_registrations = fetch_dropin_registrations(settings)
+        amilia_items = _build_amilia_snapshot(settings, from_date, to_date, dropin_registrations)
         logger.info("Fetched %d items from Amilia", len(amilia_items))
 
         # 2. Load DB state for all keys seen in this window
@@ -111,14 +126,16 @@ def run_sync(
                 db.finish_run(conn, run_id, summary, status="success")
             return summary
 
-        # 4. Acquire Graph token once for this run
+        # 4. Acquire Graph token and ensure Outlook categories exist
         token = graph_auth.get_access_token(settings)
+        graph_client.ensure_categories(token, settings.target_mailbox)
 
         # 5. Create new events
         for reservation in diff.to_create:
             key = derive_composite_key(reservation, settings.event_timezone)
             c_hash = content_hash(reservation)
-            event_body = reservation_to_event(reservation, key, settings.event_timezone)
+            reg = _get_registration(reservation, dropin_registrations)
+            event_body = reservation_to_event(reservation, key, settings.event_timezone, reg)
             try:
                 graph_id = graph_client.create_event(token, settings.target_mailbox, event_body)
                 with db.get_conn(settings.db_path) as conn:
@@ -144,7 +161,8 @@ def run_sync(
         for reservation, graph_id in diff.to_update:
             key = derive_composite_key(reservation, settings.event_timezone)
             c_hash = content_hash(reservation)
-            event_body = reservation_to_event(reservation, key, settings.event_timezone)
+            reg = _get_registration(reservation, dropin_registrations)
+            event_body = reservation_to_event(reservation, key, settings.event_timezone, reg)
             try:
                 graph_client.update_event(token, settings.target_mailbox, graph_id, event_body)
                 with db.get_conn(settings.db_path) as conn:

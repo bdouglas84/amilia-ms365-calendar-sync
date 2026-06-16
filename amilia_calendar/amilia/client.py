@@ -104,12 +104,12 @@ def fetch_reservations(
     )
 
 
-def fetch_booked_dropin_occurrence_ids(
+def fetch_dropin_registrations(
     settings: Settings,
     lookback_days: int = 365,
     per_page: int = 100,
-) -> set[int]:
-    """Return OccurrenceIds that have at least one active drop-in registration.
+) -> dict[int, Registration]:
+    """Return OccurrenceId → Registration for all active drop-in bookings.
 
     The registrations endpoint filters by registration creation date, not event date,
     so we look back `lookback_days` to catch bookings made well in advance.
@@ -123,7 +123,7 @@ def fetch_booked_dropin_occurrence_ids(
         "perPage": per_page,
     }
 
-    booked: set[int] = set()
+    booked: dict[int, Registration] = {}
     page_num = 1
 
     while True:
@@ -142,7 +142,7 @@ def fetch_booked_dropin_occurrence_ids(
                 and reg.RegistrationType == "DropIn"
                 and reg.DropIn is not None
             ):
-                booked.add(reg.DropIn.OccurrenceId)
+                booked[reg.DropIn.OccurrenceId] = reg
 
         if not page.Paging.Next:
             break
@@ -150,5 +150,5 @@ def fetch_booked_dropin_occurrence_ids(
         next_url = page.Paging.Next
         page_num += 1
 
-    logger.info("Fetched %d booked drop-in occurrence IDs (lookback %d days)", len(booked), lookback_days)
+    logger.info("Fetched %d booked drop-in registrations (lookback %d days)", len(booked), lookback_days)
     return booked

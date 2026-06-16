@@ -67,3 +67,25 @@ def delete_event(token: str, mailbox: str, event_id: str) -> None:
     url = f"{_GRAPH_BASE}/users/{mailbox}/calendar/events/{event_id}"
     _request_with_retry("DELETE", url, token)
     logger.debug("Deleted Graph event %s", event_id)
+
+
+# Outlook master category definitions — preset numbers map to fixed Outlook colors.
+# preset0=Red, preset4=Teal (closest to Cyan), preset6=Blue, preset20=DarkBlue
+_MASTER_CATEGORIES = [
+    {"displayName": "Field Rental",   "color": "preset0"},   # Red
+    {"displayName": "Shelter Rental", "color": "preset4"},   # Teal (closest to Cyan)
+    {"displayName": "Private Party",  "color": "preset6"},   # Blue
+    {"displayName": "Complex Rental", "color": "preset20"},  # DarkBlue
+]
+
+
+def ensure_categories(token: str, mailbox: str) -> None:
+    """Create Outlook master categories for rental types if they don't already exist."""
+    url = f"{_GRAPH_BASE}/users/{mailbox}/outlook/masterCategories"
+    result = _request_with_retry("GET", url, token)
+    existing = {c["displayName"] for c in (result.get("value") or [])}
+
+    for cat in _MASTER_CATEGORIES:
+        if cat["displayName"] not in existing:
+            _request_with_retry("POST", url, token, json=cat)
+            logger.info("Created Outlook category: %s", cat["displayName"])
