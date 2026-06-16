@@ -135,10 +135,14 @@ def reservation_to_event(
         # Graph requires midnight in a named timezone for all-day events — UTC offsets
         # are rejected. Extract the local date from Amilia's offset-aware timestamps.
         # Amilia sends end as 23:59:59 of the last day; add 1 second for exclusive end.
+        # For forced all-day events (e.g. shelter rentals with intraday times), end may
+        # still land on the same date as start — ensure at least start + 1 day.
         start_local = parse_dt(reservation.Start)
         end_local = parse_dt(reservation.End)
         start_date = start_local.date()
         end_date = (end_local + timedelta(seconds=1)).date()
+        if end_date <= start_date:
+            end_date = start_date + timedelta(days=1)
         event["start"] = {"dateTime": f"{start_date}T00:00:00", "timeZone": _WINDOWS_TZ}
         event["end"] = {"dateTime": f"{end_date}T00:00:00", "timeZone": _WINDOWS_TZ}
     else:
