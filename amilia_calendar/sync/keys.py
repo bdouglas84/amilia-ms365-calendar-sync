@@ -5,8 +5,8 @@ The composite key is the idempotency anchor for the entire sync. It must be:
   - Unique: no two distinct reservations produce the same key
   - Derived from normalized UTC timestamps to avoid key drift from offset changes
 
-Format: "{Type}-{source_id}-{start_utc_iso}"  (Activity only)
-        "{Type}-{source_id}"                   (all other types)
+Format: "{Type}-{source_id}"                   (FacilityBooking only — ReservationId is per-slot)
+        "{Type}-{source_id}-{start_utc_iso}"  (all other types — booking ID is shared across slots)
 
 IMPORTANT: Several sub-object field names are assumptions that must be verified
 against real API responses before the first production run. Look for TODO comments.
@@ -104,15 +104,17 @@ def _source_id_for(reservation: Reservation) -> str:
 def derive_composite_key(reservation: Reservation, fallback_tz: str = "America/New_York") -> str:
     """Return a stable, unique composite key for a reservation.
 
-    Activity reservations include the UTC start time because Activity.Id is not
-    unique per occurrence (the same activity recurs on multiple dates). All other
-    types have a unique source ID per reservation, so start time is omitted —
-    this means a rescheduled reservation produces the same key and gets updated
-    in place rather than creating a duplicate.
+    FacilityBooking uses the top-level ReservationId (e.g. "FB-2478148") which
+    is unique per time slot, so start time is omitted — a rescheduled slot
+    produces the same key and is updated in place.
+
+    All other types (Activity, AdminBooking, ClientReservation, RentalContract)
+    use a booking-level ID that is shared across every time slot in a
+    multi-occurrence booking. Start time is included to make each slot unique.
     """
     source_id = _source_id_for(reservation)
-    if reservation.Type == "Activity":
-        start_utc = normalize_to_utc(reservation.Start, fallback_tz)
-        start_str = start_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
-        return f"{reservation.Type}-{source_id}-{start_str}"
-    return f"{reservation.Type}-{source_id}"
+    if reservation.Type == "FacilityBooking":
+        return f"{reservation.Type}-{source_id}"
+    start_utc = normalize_to_utc(reservation.Start, fallback_tz)
+    start_str = start_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return f"{reservation.Type}-{source_id}-{start_str}"
