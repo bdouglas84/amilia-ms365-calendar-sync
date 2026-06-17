@@ -69,6 +69,12 @@ def compute_diff(
             continue
 
         if not reservation.IsCancelled:
+            already_deleted = row.get("is_deleted_in_graph")
+            if already_deleted:
+                # Event was deleted from Graph (e.g. prior cancellation that was later reversed).
+                # Re-create it — the old graph_event_id is dead.
+                to_create.append(reservation)
+                continue
             if c_hash != row.get("content_hash"):
                 graph_event_id = row.get("graph_event_id")
                 if graph_event_id:

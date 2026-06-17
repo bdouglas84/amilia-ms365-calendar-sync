@@ -185,11 +185,18 @@ def run_sync(
         for key, graph_id in diff.to_delete:
             try:
                 graph_client.delete_event(token, settings.target_mailbox, graph_id)
-                with db.get_conn(settings.db_path) as conn:
-                    db.mark_deleted_in_graph(conn, key)
-                summary.deleted += 1
-            except Exception:
-                logger.exception("Failed to delete event %s (key %s)", graph_id, key)
+            except Exception as exc:
+                if "404" in str(exc):
+                    # Already gone from Graph — mark as deleted so we stop retrying
+                    logger.warning("Event %s already absent from Graph (404) — marking deleted in DB", graph_id)
+                    with db.get_conn(settings.db_path) as conn:
+                        db.mark_deleted_in_graph(conn, key)
+                else:
+                    logger.exception("Failed to delete event %s (key %s)", graph_id, key)
+                continue
+            with db.get_conn(settings.db_path) as conn:
+                db.mark_deleted_in_graph(conn, key)
+            summary.deleted += 1
 
         with db.get_conn(settings.db_path) as conn:
             db.finish_run(conn, run_id, summary, status="success")
