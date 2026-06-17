@@ -101,9 +101,17 @@ def _source_id_for(reservation: Reservation) -> str:
 
 
 def derive_composite_key(reservation: Reservation, fallback_tz: str = "America/New_York") -> str:
-    """Return a stable, unique composite key for a reservation."""
+    """Return a stable, unique composite key for a reservation.
+
+    Activity reservations include the UTC start time because Activity.Id is not
+    unique per occurrence (the same activity recurs on multiple dates). All other
+    types have a unique source ID per reservation, so start time is omitted —
+    this means a rescheduled reservation produces the same key and gets updated
+    in place rather than creating a duplicate.
+    """
     source_id = _source_id_for(reservation)
-    start_utc = normalize_to_utc(reservation.Start, fallback_tz)
-    # Format as compact UTC ISO string without microseconds
-    start_str = start_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
-    return f"{reservation.Type}-{source_id}-{start_str}"
+    if reservation.Type == "Activity":
+        start_utc = normalize_to_utc(reservation.Start, fallback_tz)
+        start_str = start_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+        return f"{reservation.Type}-{source_id}-{start_str}"
+    return f"{reservation.Type}-{source_id}"
