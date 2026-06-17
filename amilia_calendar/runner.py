@@ -2,6 +2,7 @@
 
 import logging
 from datetime import date, timedelta
+import requests
 from dateutil.relativedelta import relativedelta
 from typing import Optional
 
@@ -185,14 +186,16 @@ def run_sync(
         for key, graph_id in diff.to_delete:
             try:
                 graph_client.delete_event(token, settings.target_mailbox, graph_id)
-            except Exception as exc:
-                if "404" in str(exc):
-                    # Already gone from Graph — mark as deleted so we stop retrying
+            except requests.HTTPError as exc:
+                if exc.response.status_code == 404:
                     logger.warning("Event %s already absent from Graph (404) — marking deleted in DB", graph_id)
                     with db.get_conn(settings.db_path) as conn:
                         db.mark_deleted_in_graph(conn, key)
                 else:
                     logger.exception("Failed to delete event %s (key %s)", graph_id, key)
+                continue
+            except Exception:
+                logger.exception("Failed to delete event %s (key %s)", graph_id, key)
                 continue
             with db.get_conn(settings.db_path) as conn:
                 db.mark_deleted_in_graph(conn, key)

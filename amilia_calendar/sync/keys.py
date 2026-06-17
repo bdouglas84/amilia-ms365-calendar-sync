@@ -5,7 +5,8 @@ The composite key is the idempotency anchor for the entire sync. It must be:
   - Unique: no two distinct reservations produce the same key
   - Derived from normalized UTC timestamps to avoid key drift from offset changes
 
-Format: "{Type}-{source_id}-{start_utc_iso}"
+Format: "{Type}-{source_id}-{start_utc_iso}"  (Activity only)
+        "{Type}-{source_id}"                   (all other types)
 
 IMPORTANT: Several sub-object field names are assumptions that must be verified
 against real API responses before the first production run. Look for TODO comments.
