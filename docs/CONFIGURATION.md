@@ -15,13 +15,13 @@ The application validates all required variables at startup and exits with a des
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `AMILIA_ORG_ID` | **Required** | — | Amilia organization slug used in all API paths (e.g., `cityofhurricane`) |
+| `AMILIA_ORG_ID` | **Required** | — | Amilia organization slug used in all API paths (e.g., `your-amilia-org-slug`) |
 | `AMILIA_BEARER_TOKEN` | **Required** | — | Static bearer token for Amilia API authentication |
 | `AMILIA_ORIGIN_EMAIL` | **Required** | — | Admin email sent as `X-Amilia-Origin` header on every API request |
 | `GRAPH_TENANT_ID` | **Required** | — | Azure Entra ID tenant GUID for the M365 organization |
 | `GRAPH_CLIENT_ID` | **Required** | — | Client ID of the Entra ID app registration used for Graph API access |
 | `GRAPH_CLIENT_SECRET` | **Required** | — | Client secret for the app registration (rotate on expiry) |
-| `TARGET_MAILBOX` | **Required** | — | SMTP address of the shared mailbox whose calendar receives sync events (e.g., `rentals@hurricanewv.gov`) |
+| `TARGET_MAILBOX` | **Required** | — | SMTP address of the shared mailbox whose calendar receives sync events (e.g., `facilities@yourdomain.com`) |
 | `SYNC_WINDOW_MONTHS` | Optional | `12` | How many months ahead of today the sync window extends |
 | `SYNC_LOOKBACK_HOURS` | Optional | `4` | How far back (in hours) the incremental `sync` command looks for late-arriving changes |
 | `DB_PATH` | Optional | `./data/sync_state.db` | Path to the SQLite state database |

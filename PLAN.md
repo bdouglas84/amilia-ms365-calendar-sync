@@ -6,7 +6,7 @@ The City of Hurricane uses Amilia for facility reservation management (parks,
 fields, pavilions, rooms). Staff have no visibility into bookings without
 logging into Amilia. This tool provides a one-way read from the Amilia API and
 writes those reservations as calendar events to the shared
-`rentals@hurricanewv.gov` mailbox in Exchange Online, so all staff can see
+`facilities@yourdomain.com` mailbox in Exchange Online, so all staff can see
 facility availability in Outlook without touching Amilia.
 
 Amilia is always the source of truth. This tool never writes back to Amilia.
@@ -25,9 +25,9 @@ Amilia is always the source of truth. This tool never writes back to Amilia.
 - **Auth confirmed:**
   - Amilia: static bearer token + `X-Amilia-Origin` header (no JWT
     acquisition needed — token is long-lived, stored in `.env`)
-  - Org identifier: `cityofhurricane`
+  - Org identifier: `your-amilia-org-slug`
   - Example working curl:
-    `curl -H "Authorization: Bearer <token>" -H "X-Amilia-Origin: bdouglas@hurricanewv.gov" "https://app.amilia.com/api/v3/en/org/cityofhurricane/reservations?perPage=5"`
+    `curl -H "Authorization: Bearer <token>" -H "X-Amilia-Origin: your_admin_email@yourdomain.com" "https://app.amilia.com/api/v3/en/org/your-amilia-org-slug/reservations?perPage=5"`
   - Graph: MSAL client credentials flow (tenant ID + client ID + client
     secret from Entra ID app registration)
 
@@ -130,15 +130,15 @@ CREATE TABLE IF NOT EXISTS sync_runs (
 
 ```dotenv
 # ─── Amilia API ──────────────────────────────────────────────────────────────
-AMILIA_ORG_ID=cityofhurricane
+AMILIA_ORG_ID=your-amilia-org-slug
 AMILIA_BEARER_TOKEN=your_static_bearer_token_here
-AMILIA_ORIGIN_EMAIL=your_admin_email@hurricanewv.gov
+AMILIA_ORIGIN_EMAIL=your_admin_email@yourdomain.com
 
 # ─── Microsoft Graph / Entra ID ──────────────────────────────────────────────
 GRAPH_TENANT_ID=your-tenant-id-guid
 GRAPH_CLIENT_ID=your-app-registration-client-id-guid
 GRAPH_CLIENT_SECRET=your-client-secret-value
-TARGET_MAILBOX=rentals@hurricanewv.gov
+TARGET_MAILBOX=facilities@yourdomain.com
 
 # ─── Sync Behavior ───────────────────────────────────────────────────────────
 SYNC_WINDOW_MONTHS=12
@@ -246,7 +246,7 @@ Or use Python's `RotatingFileHandler(maxBytes=5_242_880, backupCount=7)` in
 
 ## Open Questions to Verify Before Implementation
 
-These require an actual API response from the `cityofhurricane` org.
+These require an actual API response from the `your-amilia-org-slug` org.
 Run `curl` with `perPage=20` and inspect the JSON before building the models.
 
 1. **`ClientReservation` ID field name** — the spec flags this as unknown.
@@ -267,11 +267,11 @@ Run `curl` with `perPage=20` and inspect the JSON before building the models.
 1. Register app in Entra ID admin center
 2. Add API permission: `Calendars.ReadWrite` (Application, not Delegated)
 3. Grant admin consent
-4. **Scope the permission** to only `rentals@hurricanewv.gov` using an
+4. **Scope the permission** to only `facilities@yourdomain.com` using an
    application access policy in Exchange Online PowerShell:
    ```powershell
    New-ApplicationAccessPolicy -AppId <client-id> `
-       -PolicyScopeGroupId rentals@hurricanewv.gov `
+       -PolicyScopeGroupId facilities@yourdomain.com `
        -AccessRight RestrictAccess `
        -Description "Amilia sync — rentals calendar only"
    ```

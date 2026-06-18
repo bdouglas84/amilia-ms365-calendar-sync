@@ -8,7 +8,7 @@ Syncs Amilia facility reservations to a Microsoft 365 shared calendar via the Mi
 - Python >= 3.12
 - An Amilia organization with a static bearer token
 - An Entra ID (Azure AD) app registration with `Calendars.ReadWrite` permission for the target mailbox
-- Access to the target M365 shared mailbox (e.g., `rentals@hurricanewv.gov`)
+- Access to the target M365 shared mailbox (e.g., `facilities@yourdomain.com`)
 
 ## Installation
 

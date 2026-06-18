@@ -12,7 +12,7 @@ Before proceeding, confirm the following are in place:
 - **Python >= 3.12** — Check with `python3 --version`
 - **An Amilia organization account** with a static bearer token obtainable from the Amilia admin portal <!-- VERIFY: exact location in Amilia admin portal for retrieving the static bearer token -->
 - **An Entra ID app registration** in your Microsoft 365 tenant with `Calendars.ReadWrite` application permission granted for the target mailbox
-- **Access to the target shared mailbox** (e.g., `rentals@hurricanewv.gov`) — the account does not need to be signed in; the app registration handles auth via client credentials
+- **Access to the target shared mailbox** (e.g., `facilities@yourdomain.com`) — the account does not need to be signed in; the app registration handles auth via client credentials
 
 ---
 
@@ -57,13 +57,13 @@ Before proceeding, confirm the following are in place:
 
     | Variable | What to set |
     |---|---|
-    | `AMILIA_ORG_ID` | Your Amilia organization slug (e.g., `cityofhurricane`) |
+    | `AMILIA_ORG_ID` | Your Amilia organization slug (e.g., `your-amilia-org-slug`) |
     | `AMILIA_BEARER_TOKEN` | Static bearer token from the Amilia admin portal |
     | `AMILIA_ORIGIN_EMAIL` | Admin email sent as the `X-Amilia-Origin` request header |
     | `GRAPH_TENANT_ID` | Entra ID tenant GUID — found under Azure Active Directory > Overview |
     | `GRAPH_CLIENT_ID` | App registration client ID — found under App registrations > your app |
     | `GRAPH_CLIENT_SECRET` | Client secret — created under App registrations > your app > Certificates & secrets |
-    | `TARGET_MAILBOX` | SMTP address of the shared mailbox (e.g., `rentals@hurricanewv.gov`) |
+    | `TARGET_MAILBOX` | SMTP address of the shared mailbox (e.g., `facilities@yourdomain.com`) |
 
     The optional variables (`SYNC_WINDOW_MONTHS`, `SYNC_LOOKBACK_HOURS`, `DB_PATH`, `LOG_PATH`, `LOG_LEVEL`, `EVENT_TIMEZONE`) have working defaults and do not need to be changed for initial setup. See [CONFIGURATION.md](CONFIGURATION.md) for the full reference.
 
