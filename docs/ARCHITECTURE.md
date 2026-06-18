@@ -3,7 +3,7 @@
 
 ## System Overview
 
-The Amilia Calendar Sync tool is a Python CLI that bridges Amilia facility-reservation data to a Microsoft 365 shared calendar (`rentals@hurricanewv.gov`). It pulls reservation records from the Amilia REST API, computes a diff against a local SQLite state database, and then creates, updates, or deletes calendar events on the M365 mailbox via the Microsoft Graph API. The tool runs as a two-mode CLI: a one-time `backfill` command that seeds the calendar for a date range, and an incremental `sync` command designed to be scheduled via cron.
+The Amilia Calendar Sync tool is a Python CLI that bridges Amilia facility-reservation data to a Microsoft 365 shared calendar. It pulls reservation records from the Amilia REST API, computes a diff against a local SQLite state database, and then creates, updates, or deletes calendar events on the M365 mailbox via the Microsoft Graph API. The tool runs as a two-mode CLI: a one-time `backfill` command that seeds the calendar for a date range, and an incremental `sync` command designed to be scheduled via cron.
 
 ## Component Diagram
 

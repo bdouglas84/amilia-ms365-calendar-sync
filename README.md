@@ -1,5 +1,5 @@
 <!-- generated-by: gsd-doc-writer -->
-# AmiliaAPICalendar
+# Amilia MS365 Calendar Sync
 
 Syncs Amilia facility reservations to a Microsoft 365 shared calendar via the Microsoft Graph API.
 
@@ -8,7 +8,7 @@ Syncs Amilia facility reservations to a Microsoft 365 shared calendar via the Mi
 - Python >= 3.12
 - An Amilia organization with a static bearer token
 - An Entra ID (Azure AD) app registration with `Calendars.ReadWrite` permission for the target mailbox
-- Access to the target M365 mailbox (e.g., `rentals@hurricanewv.gov`)
+- Access to the target M365 shared mailbox (e.g., `rentals@hurricanewv.gov`)
 
 ## Installation
 
@@ -86,10 +86,16 @@ Done. created=12 updated=3 deleted=1 skipped=47
 Run incremental sync every hour (adjust path as needed):
 
 ```
-0 * * * * cd /home/bdouglas/work/AmiliaAPICalendar && python -m amilia_calendar.cli sync >> /dev/null 2>&1
+0 * * * * cd /path/to/amilia-ms365-calendar-sync && PYTHONPATH=. python -m amilia_calendar.cli sync >> /dev/null 2>&1
 ```
 
 Logs are written to `LOG_PATH` automatically; no separate cron logging required.
+
+## Security
+
+- `.env` contains your API credentials and must never be committed — it is in `.gitignore`
+- `.msal_token_cache.json` is written automatically by MSAL and contains cached OAuth tokens — also gitignored
+- The Entra ID app registration should be scoped to the specific mailbox only (via `New-ApplicationAccessPolicy`) rather than granted tenant-wide calendar access
 
 ## Project Structure
 

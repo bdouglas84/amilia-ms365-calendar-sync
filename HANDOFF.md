@@ -1,7 +1,32 @@
 # Handoff Document — Amilia API Calendar Sync
-Date: 2026-06-17 (updated end of session 6)
+Date: 2026-06-17 (updated end of session 8)
 
 Use this document to resume work in a fresh Claude Code session.
+
+---
+
+## Current State
+
+**Code is correct, deployed, and live. Calendar has 184 events. Cron confirmed healthy (`skipped=184`). No pending fixes.**
+
+- Code: `~/work/AmiliaAPICalendar/` (WSL2) and `/opt/amilia-sync/` (VM)
+- GitHub: `COH-Developer/AmiliaAPICalendar` (private)
+- VM: `10.24.28.13`, SSH as `amilia@` using `~/.ssh/id_ed25519_coh`
+- SSH as `admin_cohit@` for sudo tasks (requires interactive password)
+- Git push requires: `GIT_SSH_COMMAND="ssh -i ~/.ssh/id_ed25519_coh" git push`
+- DB: `/opt/amilia-sync/data/sync_state.db` — 183 rows, healthy
+- Cron: `/etc/cron.d/amilia-sync` — configured, but see **Pending Fix** below
+- Cron log: `/opt/amilia-sync/logs/cron.log`
+
+---
+
+## Cron Status — Healthy
+
+Cron runs every 15 minutes and is confirmed idle. Last verified: 2026-06-17 23:30 UTC.
+
+```
+INFO amilia_calendar.runner sync complete: created=0 updated=0 deleted=0 skipped=184
+```
 
 ---
 
@@ -11,71 +36,94 @@ A Python CLI tool that syncs Amilia facility reservation data into the shared `r
 
 ---
 
-## Current State
+## Monitoring
 
-**Code is correct and deployed. Calendar and DB are currently EMPTY — OWA was manually cleared at end of session 6 to wipe duplicates caused by test activity. A clean backfill must be run at the start of next session before doing anything else.**
+Check cron log after next `:00`, `:15`, `:30`, or `:45`:
+```bash
+ssh -i ~/.ssh/id_ed25519_coh amilia@10.24.28.13
+tail -f /opt/amilia-sync/logs/cron.log
+```
 
-- Code: `~/work/AmiliaAPICalendar/` (WSL2) and `/opt/amilia-sync/` (VM)
-- GitHub: `COH-Developer/AmiliaAPICalendar` (private)
-- 31 unit tests passing
-- `.env` on VM has all credentials filled in
-- VM: `10.24.28.13`, SSH as `amilia@` using `~/.ssh/id_ed25519_coh`
-- SSH as `admin_cohit@` for sudo tasks (requires interactive password)
-- Git push requires: `GIT_SSH_COMMAND="ssh -i ~/.ssh/id_ed25519_coh" git push`
-- DB: `/opt/amilia-sync/data/sync_state.db` — currently empty (cleared with calendar)
+A healthy run looks like:
+```
+INFO amilia_calendar.runner sync complete: created=0 updated=0 deleted=0 skipped=183
+```
 
 ---
 
-## First Thing Next Session
+## What Was Done Session 7 (2026-06-17)
 
-1. Clear DB (calendar is already empty from OWA)
-2. Run clean backfill
-3. Run sync twice and confirm second run is `created=0 updated=0 deleted=0`
+### Bugs found and fixed
+
+- **Fragile 404 detection (runner.py)** — `"404" in str(exc)` replaced with `except requests.HTTPError as exc: if exc.response.status_code == 404`. Graph event IDs are Base64-like strings that can contain the digit sequence "404" by chance, which would false-trigger the already-deleted branch and silently mark events as deleted in DB when they weren't.
+
+- **Composite key collision for multi-occurrence bookings (keys.py)** — `AdminBooking.Id`, `ClientReservation.Id`, and `Contract.Id` are booking-level IDs shared across all time slots in a multi-occurrence booking. Session 6's fix (remove start_utc for all non-Activity types) caused all slots of the same booking to collapse to one composite key. Only the last slot written to DB was tracked; all others created orphaned Graph events on every sync, producing visible duplicates in Outlook (confirmed: HPD First Responders on Field 2 had 24 slots all colliding). Fixed by: only `FacilityBooking` omits start_utc (its `ReservationId` is per-slot unique); all other types include start_utc.
+
+### Key format (current, correct)
+
+| Type | Key format | Reason |
+|---|---|---|
+| FacilityBooking | `FacilityBooking-{ReservationId}` | ReservationId (e.g. FB-2478148) is unique per slot |
+| Activity | `Activity-{Activity.Id}-{start_utc}` | Activity.Id repeats across occurrences |
+| AdminBooking | `AdminBooking-{AdminBooking.Id}-{start_utc}` | Booking ID shared across slots |
+| ClientReservation | `ClientReservation-{ClientReservation.Id}-{start_utc}` | Booking ID shared across slots |
+| RentalContract | `RentalContract-{Contract.Id}-{start_utc}` | Contract ID shared across slots |
+
+### Reschedule behaviour (by design)
+
+- **FacilityBooking** — rescheduled slot produces same key → event updated in place
+- **All other types** — rescheduled slot produces new key → old event deleted, new event created. This is correct: these bookings span multiple independent time slots.
+
+### Clear procedure used this session
+
+The DB-only clear script (from HANDOFF) misses orphaned Graph events not tracked in DB. A full Graph page-and-delete was used instead:
 
 ```bash
 ssh -i ~/.ssh/id_ed25519_coh amilia@10.24.28.13
 cd /opt/amilia-sync
-.venv/bin/python3 -c "
-import sqlite3
+.venv/bin/python -c "
+import sys; sys.path.insert(0, '.')
+import sqlite3, requests, time
+from amilia_calendar.config import Settings
+from amilia_calendar.graph import auth as graph_auth
+from amilia_calendar.graph.client import _headers, _GRAPH_BASE
+
+settings = Settings.load()
+token = graph_auth.get_access_token(settings)
+mailbox = settings.target_mailbox
+
+url = f'{_GRAPH_BASE}/users/{mailbox}/calendar/events?\$select=id&\$top=100'
+ids = []
+while url:
+    resp = requests.get(url, headers=_headers(token), timeout=30)
+    resp.raise_for_status()
+    data = resp.json()
+    ids.extend(e['id'] for e in data.get('value', []))
+    url = data.get('@odata.nextLink')
+
+print(f'Found {len(ids)} events in Graph calendar')
+deleted = 0
+for eid in ids:
+    resp = requests.delete(f'{_GRAPH_BASE}/users/{mailbox}/calendar/events/{eid}',
+                           headers=_headers(token), timeout=30)
+    if resp.status_code == 429:
+        time.sleep(int(resp.headers.get('Retry-After', 5)))
+        resp = requests.delete(f'{_GRAPH_BASE}/users/{mailbox}/calendar/events/{eid}',
+                               headers=_headers(token), timeout=30)
+    if resp.status_code in (204, 404):
+        deleted += 1
+print(f'Deleted {deleted}')
+
 conn = sqlite3.connect('data/sync_state.db')
 conn.execute('DELETE FROM sync_events')
 conn.execute('DELETE FROM sync_runs')
-conn.commit()
-conn.close()
+conn.commit(); conn.close()
 print('DB cleared')
 "
 .venv/bin/python -m amilia_calendar.cli backfill
 ```
 
-Then run sync twice:
-```bash
-.venv/bin/python -m amilia_calendar.cli sync
-.venv/bin/python -m amilia_calendar.cli sync
-```
-
-Second sync should be fully idle (`created=0 updated=0 deleted=0 skipped=N`).
-
----
-
-## What Was Done Session 6 (2026-06-17)
-
-### Bug fixes committed (all on `main`, deployed to VM)
-
-- **Duplicate event on reschedule fixed** — Composite key for non-Activity reservations no longer includes start time. Previously `{Type}-{source_id}-{start_utc}`, now `{Type}-{source_id}`. When a booking is rescheduled in Amilia, the key is stable, hash changes, and the existing Graph event is updated in place. Activity reservations still include start time (Activity.Id is not unique per occurrence).
-
-- **Re-activated event re-creation (differ bug)** — If Amilia marks a reservation IsCancelled=True (Graph event deleted, `is_deleted_in_graph=1`), then un-cancels it, the differ now correctly routes it to `to_create` rather than trying to PATCH a dead Graph ID.
-
-- **404-safe deletes (runner bug)** — When a delete returns 404 (Graph event already gone), `mark_deleted_in_graph` is now called so the DB is cleaned up and the dead delete isn't retried every sync. Previously it errored and retried forever.
-
-### Key change note
-The composite key format changed. Any DB from before session 6 is incompatible — must clear and backfill. This was done during session 6.
-
-### What caused the duplicate mess this session
-- A test booking was created and moved multiple times to verify the duplicate fix
-- Multiple backfills were run without clearing the calendar first, creating orphaned events
-- Amilia's API returned inconsistent IsCancelled state for some events during the test period, causing the same events to be deleted and re-created repeatedly
-- OWA confirmed large numbers of duplicates — some with categories, some without
-- Calendar cleared manually via OWA at end of session. DB still needs to be cleared next session.
+Use this script any time a full reset is needed — it catches orphaned events the DB-based script misses.
 
 ---
 
@@ -92,16 +140,7 @@ The composite key format changed. Any DB from before session 6 is incompatible �
 | Scope group | `amilia-sync-scope@cityofhurricane.onmicrosoft.com` |
 | Target mailbox | `rentals@hurricanewv.gov` |
 | Mailbox timezone | Eastern — confirmed correct |
-
----
-
-## Remaining Steps (after backfill verified clean)
-
-1. **Configure cron** — requires `admin_cohit` sudo interactively. Create `/etc/cron.d/amilia-sync`:
-```
-*/15 * * * * amilia /opt/amilia-sync/.venv/bin/python -m amilia_calendar.cli sync >> /opt/amilia-sync/logs/cron.log 2>&1
-```
-2. **Monitor first 3–5 sync runs** — check logs and calendar
+| Cron | `/etc/cron.d/amilia-sync`, every 15 min, log at `/opt/amilia-sync/logs/cron.log` |
 
 ---
 
@@ -132,38 +171,9 @@ The composite key format changed. Any DB from before session 6 is incompatible �
 
 ## DB Maintenance Note
 
-If the calendar is ever manually cleared, the DB must also be cleared or events will never re-sync (they show as "unchanged" with stale Graph IDs). Use the script above under "First Thing Next Session".
+If the calendar is ever manually cleared, the DB must also be cleared or events will never re-sync (they show as "unchanged" with stale Graph IDs).
 
-The preferred clear procedure uses the Python script via `graph_client.delete_event` to delete tracked Graph events first, then clears the DB. This is safer than clearing just the DB because it avoids orphaned Graph events:
-
-```bash
-ssh -i ~/.ssh/id_ed25519_coh amilia@10.24.28.13
-cd /opt/amilia-sync
-.venv/bin/python3 -c "
-import sys; sys.path.insert(0, '.')
-from amilia_calendar.config import Settings
-from amilia_calendar.graph import auth as graph_auth
-from amilia_calendar.graph.client import delete_event
-import sqlite3
-
-settings = Settings.load()
-token = graph_auth.get_access_token(settings)
-conn = sqlite3.connect(str(settings.db_path))
-rows = conn.execute('SELECT graph_event_id FROM sync_events WHERE graph_event_id IS NOT NULL AND is_deleted_in_graph = 0').fetchall()
-deleted = 0
-for r in rows:
-    try:
-        delete_event(token, settings.target_mailbox, r[0])
-        deleted += 1
-    except Exception:
-        pass
-conn.execute('DELETE FROM sync_events')
-conn.execute('DELETE FROM sync_runs')
-conn.commit(); conn.close()
-print(f'Deleted {deleted} Graph events, DB cleared')
-"
-.venv/bin/python -m amilia_calendar.cli backfill
-```
+**Always use the full Graph page-and-delete script** (see "Clear procedure used this session" above) rather than the DB-only clear — the DB-only approach misses orphaned Graph events that aren't tracked.
 
 ---
 
@@ -178,7 +188,7 @@ print(f'Deleted {deleted} Graph events, DB cleared')
 ## Key Files
 
 - `PLAN.md` — full architecture rationale
-- `amilia_calendar/sync/keys.py` — composite key logic (non-Activity keys: `{Type}-{source_id}` only)
+- `amilia_calendar/sync/keys.py` — composite key logic (see key format table above)
 - `amilia_calendar/sync/differ.py` — three-way diff logic (handles re-activation and deleted events)
 - `amilia_calendar/amilia/models.py` — Pydantic models (includes Registration + PersonInfo)
 - `amilia_calendar/amilia/client.py` — `fetch_reservations` + `fetch_dropin_registrations`

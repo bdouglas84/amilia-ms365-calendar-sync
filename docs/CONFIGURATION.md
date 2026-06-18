@@ -109,7 +109,7 @@ For cron-based deployment, the recommended approach is to specify the working di
 
 ```bash
 # Example crontab entry
-*/30 * * * * cd /home/bdouglas/work/AmiliaAPICalendar && python -m amilia_calendar.cli sync >> /dev/null 2>&1
+*/30 * * * * cd /path/to/amilia-ms365-calendar-sync && PYTHONPATH=. python -m amilia_calendar.cli sync >> /dev/null 2>&1
 ```
 
 <!-- VERIFY: confirm actual cron schedule and working directory path used in production -->
